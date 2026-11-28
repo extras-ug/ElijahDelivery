@@ -1,4 +1,3 @@
-
 name: Extract uploaded Android project ZIP
 
 on:
@@ -20,6 +19,8 @@ jobs:
 
       - name: Extract project archive
         run: |
+          set -euo pipefail
+
           if [ ! -f ElijahDelivery.zip ]; then
             echo "Error: ElijahDelivery.zip not found!"
             exit 1
@@ -28,7 +29,7 @@ jobs:
           mkdir -p _zip_extract
           unzip -o ElijahDelivery.zip -d _zip_extract
 
-          # The ZIP may contain an ElijahDelivery/ folder.
+          # The generated archive contains an ElijahDelivery/ folder.
           if [ -d "_zip_extract/ElijahDelivery" ]; then
             cp -a _zip_extract/ElijahDelivery/. .
           else
@@ -42,6 +43,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
