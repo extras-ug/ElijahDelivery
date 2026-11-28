@@ -1,1 +1,50 @@
 
+name: Extract uploaded Android project ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ElijahDelivery.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project archive
+        run: |
+          if [ ! -f ElijahDelivery.zip ]; then
+            echo "Error: ElijahDelivery.zip not found!"
+            exit 1
+          fi
+
+          mkdir -p _zip_extract
+          unzip -o ElijahDelivery.zip -d _zip_extract
+
+          # The ZIP may contain an ElijahDelivery/ folder.
+          if [ -d "_zip_extract/ElijahDelivery" ]; then
+            cp -a _zip_extract/ElijahDelivery/. .
+          else
+            cp -a _zip_extract/. .
+          fi
+
+          rm -rf _zip_extract ElijahDelivery.zip
+
+      - name: Commit extracted project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Extract Android project from uploaded ZIP"
+            git push
+          fi
