@@ -1,8 +1,16 @@
 package com.elijahdelivery.app
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,18 +59,84 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private var pendingNotificationMessage: String? = null
+    private var nextNotificationId = 1
+    private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        notificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            val message = pendingNotificationMessage
+            pendingNotificationMessage = null
+            if (granted && message != null) {
+                postSystemNotification(message)
+            }
+        }
+        createNotificationChannel()
+
         setContent {
             MaterialTheme {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     color = Color(0xFFF7F8FA)
                 ) {
-                    DeliveryHomeScreen()
+                    DeliveryHomeScreen(onSystemNotification = ::showSystemNotification)
                 }
             }
         }
+    }
+
+    private fun showSystemNotification(message: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingNotificationMessage = message
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        postSystemNotification(message)
+    }
+
+    private fun postSystemNotification(message: String) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val notification = builder
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("ElijahDelivery")
+            .setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
+            .setColor(android.graphics.Color.rgb(23, 107, 77))
+            .setAutoCancel(true)
+            .build()
+
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(nextNotificationId++, notification)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Delivery updates",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Updates when you search for or select a delivery service."
+            }
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private companion object {
+        const val NOTIFICATION_CHANNEL_ID = "delivery_updates"
     }
 }
 
@@ -74,7 +148,7 @@ private data class DeliveryService(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeliveryHomeScreen() {
+private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     var destination by rememberSaveable { mutableStateOf("") }
     var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to get started.") }
     var notificationMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -160,6 +234,7 @@ private fun DeliveryHomeScreen() {
                                         "Location saved: $destination"
                                     }
                                     notificationMessage = selectedMessage
+                                    onSystemNotification(selectedMessage)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -220,6 +295,7 @@ private fun DeliveryHomeScreen() {
                                 onClick = {
                                     selectedMessage = "${service.title} selected."
                                     notificationMessage = selectedMessage
+                                    onSystemNotification(selectedMessage)
                                 }
                             ) {
                                 Text("Select")
