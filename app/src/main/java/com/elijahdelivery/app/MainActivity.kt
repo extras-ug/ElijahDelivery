@@ -3,6 +3,9 @@ package com.elijahdelivery.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeliveryDining
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +77,14 @@ private data class DeliveryService(
 private fun DeliveryHomeScreen() {
     var destination by rememberSaveable { mutableStateOf("") }
     var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to get started.") }
+    var notificationMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(notificationMessage) {
+        if (notificationMessage != null) {
+            delay(3_000)
+            notificationMessage = null
+        }
+    }
 
     val services = listOf(
         DeliveryService("Food delivery", "Meals from nearby restaurants", "From UGX 3,000"),
@@ -77,149 +92,194 @@ private fun DeliveryHomeScreen() {
         DeliveryService("Shopping delivery", "Everyday items delivered to you", "From UGX 4,000")
     )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("ElijahDelivery", fontWeight = FontWeight.Bold)
-                        Text("Fast, simple local delivery", fontSize = 12.sp, color = Color.Gray)
-                    }
-                },
-                navigationIcon = {
-                    Icon(
-                        Icons.Default.DeliveryDining,
-                        contentDescription = "Delivery",
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        tint = Color(0xFF176B4D)
-                    )
-                }
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Spacer(Modifier.height(4.dp))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF176B4D)),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text(
-                            "What can we deliver?",
-                            color = Color.White,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Your neighbourhood, at your fingertips.",
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = destination,
-                            onValueChange = { destination = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Enter delivery location") },
-                            leadingIcon = {
-                                Icon(Icons.Default.LocationOn, contentDescription = null)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                selectedMessage = if (destination.isBlank()) {
-                                    "Please enter a delivery location first."
-                                } else {
-                                    "Location saved: $destination"
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = null)
-                            Text("  Find delivery")
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("ElijahDelivery", fontWeight = FontWeight.Bold)
+                            Text("Fast, simple local delivery", fontSize = 12.sp, color = Color.Gray)
                         }
+                    },
+                    navigationIcon = {
+                        Icon(
+                            Icons.Default.LocalShipping,
+                            contentDescription = "Local delivery",
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            tint = Color(0xFF176B4D)
+                        )
                     }
-                }
-            }
-
-            item {
-                Text(
-                    "Our services",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF17211C)
                 )
             }
-
-            items(services) { service ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF176B4D)),
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp))
-                                .padding(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.DeliveryDining,
-                                contentDescription = null,
-                                tint = Color(0xFF176B4D)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp)
-                        ) {
-                            Text(service.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text(service.description, color = Color.Gray, fontSize = 13.sp)
-                            Spacer(Modifier.height(5.dp))
+                        Column(Modifier.padding(20.dp)) {
                             Text(
-                                service.price,
-                                color = Color(0xFF176B4D),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
+                                "What can we deliver?",
+                                color = Color.White,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                        }
-                        Button(onClick = { selectedMessage = "${service.title} selected." }) {
-                            Text("Select")
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Your neighbourhood, at your fingertips.",
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            OutlinedTextField(
+                                value = destination,
+                                onValueChange = { destination = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("Enter delivery location") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.LocationOn, contentDescription = null)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    selectedMessage = if (destination.isBlank()) {
+                                        "Please enter a delivery location first."
+                                    } else {
+                                        "Location saved: $destination"
+                                    }
+                                    notificationMessage = selectedMessage
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                                Text("  Find delivery")
+                            }
                         }
                     }
                 }
-            }
 
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                item {
                     Text(
-                        selectedMessage,
-                        modifier = Modifier.padding(16.dp),
-                        color = Color(0xFF176B4D),
-                        fontWeight = FontWeight.Medium
+                        "Our services",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF17211C)
                     )
                 }
-                Spacer(Modifier.height(18.dp))
+
+                items(services) { service ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.LocalShipping,
+                                    contentDescription = null,
+                                    tint = Color(0xFF176B4D)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 14.dp)
+                            ) {
+                                Text(service.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(service.description, color = Color.Gray, fontSize = 13.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    service.price,
+                                    color = Color(0xFF176B4D),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    selectedMessage = "${service.title} selected."
+                                    notificationMessage = selectedMessage
+                                }
+                            ) {
+                                Text("Select")
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            selectedMessage,
+                            modifier = Modifier.padding(16.dp),
+                            color = Color(0xFF176B4D),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = notificationMessage != null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 76.dp, start = 16.dp, end = 16.dp),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFF176B4D), CircleShape)
+                            .padding(9.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = "Notification",
+                            tint = Color.White
+                        )
+                    }
+                    Column(modifier = Modifier.padding(start = 12.dp)) {
+                        Text("ElijahDelivery", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(notificationMessage.orEmpty(), color = Color.DarkGray, fontSize = 13.sp)
+                    }
+                }
             }
         }
     }
