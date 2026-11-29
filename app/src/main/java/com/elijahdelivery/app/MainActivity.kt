@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -31,7 +29,7 @@ private data class Post(
     val handle: String,
     val time: String,
     val text: String,
-    val likes: Int,
+    var likes: Int,
     val comments: List<Comment>,
     var liked: Boolean = false,
     var following: Boolean = false
@@ -105,7 +103,7 @@ private fun FeedScreen(posts: MutableList<Post>) {
     var postText by remember { mutableStateOf("") }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillFillSize(),
         contentPadding = PaddingValues(bottom = 88.dp)
     ) {
         item {
@@ -161,7 +159,7 @@ private fun PostCard(post: Post) {
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.TopVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Avatar(post.author.first().toString(), avatarColor(post.author), 44.dp)
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
@@ -203,7 +201,7 @@ private fun PostCard(post: Post) {
             if (showComments) {
                 HorizontalDivider(color = Color(0xFFF0F1F5))
                 comments.forEach { comment ->
-                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.TopVertically) {
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
                         Avatar(comment.author.first().toString(), avatarColor(comment.author), 30.dp)
                         Spacer(Modifier.width(8.dp))
                         Column {
