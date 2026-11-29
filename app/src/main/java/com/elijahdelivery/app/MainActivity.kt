@@ -50,7 +50,7 @@ private fun SocialApp() {
 
     val posts = remember {
         mutableStateListOf(
-            Post(1, "Maya Lin", "@mayalin", "12m", "A quiet morning, a strong coffee, and a new idea. What are you building today?", 184, listOf(Comment("Alex", "This sounds like a perfect start!"))),
+            Post(1, "Maya Lin", "@mayalin", "12m", "A quiet morning, a strong coffee, and a new idea. What are you building today?", 184, listOf(Comment("Alex", "This sounds like a perfect start!"), Comment("Jordan", "Love this mindset."))),
             Post(2, "Jordan Miles", "@jordanm", "38m", "Small steps become visible progress. Keep going.", 96, listOf(Comment("Sam", "Needed this today."), Comment("Maya", "Exactly!"))),
             Post(3, "Nia Cole", "@niacole", "1h", "Made it outside for a sunset walk. Sometimes the best reset is already nearby.", 241, listOf(Comment("Leo", "Beautiful reminder")))
         )
@@ -103,7 +103,7 @@ private fun FeedScreen(posts: MutableList<Post>) {
     var postText by remember { mutableStateOf("") }
 
     LazyColumn(
-        modifier = Modifier.fillFillSize(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 88.dp)
     ) {
         item {
