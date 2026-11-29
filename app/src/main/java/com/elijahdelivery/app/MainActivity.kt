@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,10 +34,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,7 +58,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
     private var pendingNotificationMessage: String? = null
@@ -78,9 +85,77 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF7F8FA)) {
-                    DeliveryHomeScreen(onSystemNotification = ::showSystemNotification)
+                    DeliveryHomeScreen(
+                        onSystemNotification = ::showSystemNotification,
+                        onPlaceOrder = ::saveOrderToFirebase,
+                        onSms = ::openSmsComposer,
+                        firebaseConfigured = FirebaseApp.getApps(this).isNotEmpty()
+                    )
                 }
             }
+        }
+    }
+
+    private fun saveOrderToFirebase(
+        service: DeliveryService,
+        destination: String,
+        customerPhone: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            onResult(Result.failure(IllegalStateException("Firebase is not configured. Add your Firebase google-services.json and enable Anonymous Authentication.")))
+            return
+        }
+
+        val auth = FirebaseAuth.getInstance()
+        val saveForUser: (String) -> Unit = { uid ->
+            val order = hashMapOf(
+                "customerId" to uid,
+                "service" to service.title,
+                "description" to service.description,
+                "price" to service.price,
+                "destination" to destination.trim(),
+                "customerPhone" to customerPhone.trim(),
+                "status" to "demo_pending",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            FirebaseFirestore.getInstance()
+                .collection("orders")
+                .add(order)
+                .addOnSuccessListener { document -> onResult(Result.success(document.id)) }
+                .addOnFailureListener { error -> onResult(Result.failure(error)) }
+        }
+
+        val existingUser = auth.currentUser
+        if (existingUser != null) {
+            saveForUser(existingUser.uid)
+        } else {
+            auth.signInAnonymously()
+                .addOnSuccessListener { result ->
+                    val uid = result.user?.uid
+                    if (uid == null) {
+                        onResult(Result.failure(IllegalStateException("Could not create an anonymous Firebase account.")))
+                    } else {
+                        saveForUser(uid)
+                    }
+                }
+                .addOnFailureListener { error -> onResult(Result.failure(error)) }
+        }
+    }
+
+    private fun openSmsComposer(phone: String, message: String, onError: (String) -> Unit) {
+        try {
+            val intent = Intent(Intent.ACTION_SENDTO).apply {
+                data = Uri.parse("smsto:${Uri.encode(phone)}")
+                putExtra("sms_body", message)
+            }
+            if (intent.resolveActivity(packageManager) == null) {
+                onError("No messaging app is available on this device.")
+            } else {
+                startActivity(intent)
+            }
+        } catch (_: Exception) {
+            onError("Could not open the messaging app.")
         }
     }
 
@@ -102,29 +177,25 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-
         val notification = builder
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("ElijahDelivery Demo")
+            .setContentTitle("ElijahDelivery")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setColor(android.graphics.Color.rgb(23, 107, 77))
             .setAutoCancel(true)
             .build()
-
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(nextNotificationId++, notification)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(nextNotificationId++, notification)
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "Demo delivery updates",
+                "Delivery updates",
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Updates for demo delivery orders." }
-            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+            ).apply { description = "Updates for your delivery order." }
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
         }
     }
 
@@ -136,18 +207,26 @@ class MainActivity : ComponentActivity() {
 private data class DeliveryService(
     val title: String,
     val description: String,
-    val price: String,
-    val category: String
+    val price: String
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
+private fun DeliveryHomeScreen(
+    onSystemNotification: (String) -> Unit,
+    onPlaceOrder: (DeliveryService, String, String, (Result<String>) -> Unit) -> Unit,
+    onSms: (String, String, (String) -> Unit) -> Unit,
+    firebaseConfigured: Boolean
+) {
     var destination by rememberSaveable { mutableStateOf("") }
-    var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to start a demo order.") }
+    var customerPhone by rememberSaveable { mutableStateOf("") }
+    var statusMessage by rememberSaveable {
+        mutableStateOf(if (firebaseConfigured) "Choose a service to begin." else "Firebase setup needed to save orders online.")
+    }
     var notificationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedServiceTitle by rememberSaveable { mutableStateOf<String?>(null) }
-    var demoOrderPlaced by rememberSaveable { mutableStateOf(false) }
+    var isSaving by rememberSaveable { mutableStateOf(false) }
+    var savedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(notificationMessage) {
         if (notificationMessage != null) {
@@ -157,9 +236,9 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     }
 
     val services = listOf(
-        DeliveryService("Food delivery", "Meals from nearby restaurants", "UGX 3,000", "Food"),
-        DeliveryService("Parcel delivery", "Send packages across town", "UGX 5,000", "Parcel"),
-        DeliveryService("Shopping delivery", "Everyday items delivered to you", "UGX 4,000", "Shopping")
+        DeliveryService("Food delivery", "Meals from nearby restaurants", "UGX 3,000"),
+        DeliveryService("Parcel delivery", "Send packages across town", "UGX 5,000"),
+        DeliveryService("Shopping delivery", "Everyday items delivered to you", "UGX 4,000")
     )
     val selectedService = services.firstOrNull { it.title == selectedServiceTitle }
 
@@ -169,83 +248,55 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("ElijahDelivery Demo", fontWeight = FontWeight.Bold)
-                            Text("Local delivery demonstration", fontSize = 12.sp, color = Color.Gray)
+                            Text("ElijahDelivery", fontWeight = FontWeight.Bold)
+                            Text("Orders saved with Firebase", fontSize = 12.sp, color = Color.Gray)
                         }
                     },
                     navigationIcon = {
-                        Icon(
-                            Icons.Default.LocalShipping,
-                            contentDescription = "Local delivery",
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            tint = Color(0xFF176B4D)
-                        )
+                        Icon(Icons.Default.LocalShipping, contentDescription = "Local delivery", modifier = Modifier.padding(horizontal = 12.dp), tint = Color(0xFF176B4D))
                     }
                 )
             }
         ) { innerPadding ->
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 18.dp),
+                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
                     Spacer(Modifier.height(4.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF176B4D)),
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF176B4D)), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(20.dp)) {
-                            Text("What can we deliver?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Text("Try the complete demo order experience.", color = Color.White.copy(alpha = 0.88f))
-                            Spacer(Modifier.height(16.dp))
+                            Text("Delivery details", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("Add a destination and contact number.", color = Color.White.copy(alpha = 0.88f))
+                            Spacer(Modifier.height(14.dp))
                             OutlinedTextField(
                                 value = destination,
-                                onValueChange = { destination = it },
+                                onValueChange = { destination = it; savedOrderId = null },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Enter demo delivery location") },
+                                placeholder = { Text("Delivery location") },
                                 leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp)
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = {
-                                    selectedMessage = if (destination.isBlank()) {
-                                        "Please enter a demo delivery location."
-                                    } else {
-                                        "Demo location saved: ${destination.trim()}"
-                                    }
-                                    notificationMessage = selectedMessage
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                                Text("  Save demo location")
-                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = customerPhone,
+                                onValueChange = { customerPhone = it; savedOrderId = null },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("Customer phone number") },
+                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp)
+                            )
                         }
                     }
                 }
 
-                item {
-                    Text("Choose a delivery", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF17211C))
-                }
-
+                item { Text("Choose a delivery", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF17211C)) }
                 items(services) { service ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                         Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier.background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp)).padding(12.dp)
-                            ) {
+                            Box(modifier = Modifier.background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp)).padding(12.dp)) {
                                 Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Color(0xFF176B4D))
                             }
                             Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
@@ -254,12 +305,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                                 Spacer(Modifier.height(5.dp))
                                 Text(service.price, color = Color(0xFF176B4D), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
-                            Button(onClick = {
-                                selectedServiceTitle = service.title
-                                demoOrderPlaced = false
-                                selectedMessage = "${service.title} selected."
-                                notificationMessage = selectedMessage
-                            }) {
+                            Button(onClick = { selectedServiceTitle = service.title; savedOrderId = null; statusMessage = "${service.title} selected." }) {
                                 Text(if (selectedServiceTitle == service.title) "Selected" else "Choose")
                             }
                         }
@@ -268,29 +314,50 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
 
                 if (selectedService != null) {
                     item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp)) {
-                                Text("Demo order summary", fontWeight = FontWeight.Bold, color = Color(0xFF176B4D))
+                                Text("Order summary", fontWeight = FontWeight.Bold, color = Color(0xFF176B4D))
                                 Spacer(Modifier.height(6.dp))
                                 Text(selectedService.title)
-                                Text("Delivery to: ${destination.ifBlank { "Location not entered" }}", color = Color.Gray, fontSize = 13.sp)
+                                Text("Deliver to: ${destination.ifBlank { "Add a location above" }}", color = Color.Gray, fontSize = 13.sp)
                                 Text(selectedService.price, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(10.dp))
                                 Button(
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = destination.isNotBlank() && !demoOrderPlaced,
+                                    enabled = !isSaving && savedOrderId == null && destination.isNotBlank() && customerPhone.isNotBlank() && firebaseConfigured,
                                     onClick = {
-                                        demoOrderPlaced = true
-                                        selectedMessage = "Demo order placed! ${selectedService.title} to ${destination.trim()}."
-                                        notificationMessage = selectedMessage
-                                        onSystemNotification(selectedMessage)
+                                        isSaving = true
+                                        onPlaceOrder(selectedService, destination, customerPhone) { result ->
+                                            isSaving = false
+                                            result.fold(
+                                                onSuccess = { orderId ->
+                                                    savedOrderId = orderId
+                                                    statusMessage = "Order saved to Firebase. Reference: $orderId"
+                                                    notificationMessage = "Your order has been saved. Reference: $orderId"
+                                                    onSystemNotification("Order saved. Reference: $orderId")
+                                                },
+                                                onFailure = { error ->
+                                                    statusMessage = "Could not save order: ${error.localizedMessage ?: "Check Firebase setup and Firestore rules."}"
+                                                    notificationMessage = statusMessage
+                                                }
+                                            )
+                                        }
                                     }
                                 ) {
-                                    Text(if (demoOrderPlaced) "Demo order placed" else "Place demo order")
+                                    if (isSaving) CircularProgressIndicator(modifier = Modifier.height(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                    else Text(if (savedOrderId != null) "Order saved" else "Save order to Firebase")
+                                }
+                                if (savedOrderId != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = customerPhone.isNotBlank(),
+                                        onClick = {
+                                            val sms = "ElijahDelivery order $savedOrderId: ${selectedService.title} to ${destination.trim()}. Total ${selectedService.price}. This is an order update."
+                                            onSms(customerPhone.trim(), sms) { error -> statusMessage = error }
+                                        }
+                                    ) { Text("Open SMS app with order update") }
+                                    Text("Your messaging app will open; review and send the SMS yourself. Carrier charges may apply.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -298,36 +365,28 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                 }
 
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(selectedMessage, modifier = Modifier.padding(16.dp), color = Color(0xFF176B4D), fontWeight = FontWeight.Medium)
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(statusMessage, color = Color(0xFF176B4D), fontWeight = FontWeight.Medium)
+                            if (!firebaseConfigured) {
+                                Spacer(Modifier.height(6.dp))
+                                Text("Add app/google-services.json, enable Anonymous sign-in, and create the Firestore orders collection to enable cloud storage.", color = Color.Gray, fontSize = 12.sp)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = notificationMessage != null,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 76.dp, start = 16.dp, end = 16.dp),
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
+        AnimatedVisibility(visible = notificationMessage != null, modifier = Modifier.align(Alignment.TopCenter).padding(top = 76.dp, start = 16.dp, end = 16.dp), enter = fadeIn(), exit = fadeOut()) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.background(Color(0xFF176B4D), CircleShape).padding(9.dp)) {
                         Icon(Icons.Default.Notifications, contentDescription = "Notification", tint = Color.White)
                     }
                     Column(modifier = Modifier.padding(start = 12.dp)) {
-                        Text("ElijahDelivery Demo", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("ElijahDelivery", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(notificationMessage.orEmpty(), color = Color.DarkGray, fontSize = 13.sp)
                     }
                 }
