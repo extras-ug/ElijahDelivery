@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +64,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
-import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
     private var pendingNotificationMessage: String? = null
@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         onSystemNotification = ::showSystemNotification,
                         onPlaceOrder = ::saveOrderToFirebase,
                         onSms = ::openSmsComposer,
+                        onWhatsApp = ::openWhatsApp,
                         firebaseConfigured = FirebaseApp.getApps(this).isNotEmpty()
                     )
                 }
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
         onResult: (Result<String>) -> Unit
     ) {
         if (FirebaseApp.getApps(this).isEmpty()) {
-            onResult(Result.failure(IllegalStateException("Firebase is not configured. Add your Firebase google-services.json and enable Anonymous Authentication.")))
+            onResult(Result.failure(IllegalStateException("Firebase is not configured. Add google-services.json and enable Anonymous Authentication.")))
             return
         }
 
@@ -159,6 +160,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openWhatsApp(phone: String, message: String, onError: (String) -> Unit) {
+        try {
+            val normalizedPhone = phone.replace(Regex("[^0-9]"), "")
+            val internationalPhone = if (normalizedPhone.startsWith("0")) "256${normalizedPhone.drop(1)}" else normalizedPhone
+            val uri = Uri.parse("https://wa.me/$internationalPhone?text=${Uri.encode(message)}")
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+            if (intent.resolveActivity(packageManager) == null) {
+                onError("No app is available to open WhatsApp.")
+            } else {
+                startActivity(intent)
+            }
+        } catch (_: Exception) {
+            onError("Could not open WhatsApp.")
+        }
+    }
+
     private fun showSystemNotification(message: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -201,6 +218,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val NOTIFICATION_CHANNEL_ID = "delivery_updates"
+        const val SUPPORT_PHONE = "0732884216"
     }
 }
 
@@ -216,6 +234,7 @@ private fun DeliveryHomeScreen(
     onSystemNotification: (String) -> Unit,
     onPlaceOrder: (DeliveryService, String, String, (Result<String>) -> Unit) -> Unit,
     onSms: (String, String, (String) -> Unit) -> Unit,
+    onWhatsApp: (String, String, (String) -> Unit) -> Unit,
     firebaseConfigured: Boolean
 ) {
     var destination by rememberSaveable { mutableStateOf("") }
@@ -249,7 +268,7 @@ private fun DeliveryHomeScreen(
                     title = {
                         Column {
                             Text("ElijahDelivery", fontWeight = FontWeight.Bold)
-                            Text("Orders saved with Firebase", fontSize = 12.sp, color = Color.Gray)
+                            Text("Support: 0732884216", fontSize = 12.sp, color = Color.Gray)
                         }
                     },
                     navigationIcon = {
@@ -349,15 +368,17 @@ private fun DeliveryHomeScreen(
                                 }
                                 if (savedOrderId != null) {
                                     Spacer(Modifier.height(8.dp))
+                                    val orderMessage = "ElijahDelivery order $savedOrderId: ${selectedService.title} to ${destination.trim()}. Total ${selectedService.price}."
                                     Button(
                                         modifier = Modifier.fillMaxWidth(),
-                                        enabled = customerPhone.isNotBlank(),
-                                        onClick = {
-                                            val sms = "ElijahDelivery order $savedOrderId: ${selectedService.title} to ${destination.trim()}. Total ${selectedService.price}. This is an order update."
-                                            onSms(customerPhone.trim(), sms) { error -> statusMessage = error }
-                                        }
-                                    ) { Text("Open SMS app with order update") }
-                                    Text("Your messaging app will open; review and send the SMS yourself. Carrier charges may apply.", color = Color.Gray, fontSize = 12.sp)
+                                        onClick = { onSms(customerPhone.trim(), orderMessage) { error -> statusMessage = error } }
+                                    ) { Text("Open SMS with order update") }
+                                    Spacer(Modifier.height(6.dp))
+                                    Button(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { onWhatsApp("0732884216", orderMessage) { error -> statusMessage = error } }
+                                    ) { Text("WhatsApp support: 0732884216") }
+                                    Text("SMS and WhatsApp open in apps for review. You choose whether to send; no message is sent automatically.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -370,7 +391,7 @@ private fun DeliveryHomeScreen(
                             Text(statusMessage, color = Color(0xFF176B4D), fontWeight = FontWeight.Medium)
                             if (!firebaseConfigured) {
                                 Spacer(Modifier.height(6.dp))
-                                Text("Add app/google-services.json, enable Anonymous sign-in, and create the Firestore orders collection to enable cloud storage.", color = Color.Gray, fontSize = 12.sp)
+                                Text("Add app/google-services.json and enable Anonymous Authentication to enable cloud storage.", color = Color.Gray, fontSize = 12.sp)
                             }
                         }
                     }
