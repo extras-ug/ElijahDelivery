@@ -1,672 +1,328 @@
 package com.elijahdelivery.app
 
-import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 
-private data class DeliveryService(
-    val title: String,
-    val description: String,
-    val price: String
-)
+private data class Comment(val author: String, val text: String)
 
-private val deliveryServices = listOf(
-    DeliveryService("Food delivery", "Meals from nearby restaurants", "From UGX 3,000"),
-    DeliveryService("Parcel delivery", "Send packages across town", "From UGX 5,000"),
-    DeliveryService("Shopping delivery", "Everyday items delivered to you", "From UGX 4,000"),
-    DeliveryService("Document delivery", "Fast and secure document transfer", "From UGX 3,500"),
-    DeliveryService("Grocery delivery", "Fresh groceries delivered to your door", "From UGX 6,000"),
-    DeliveryService("Express delivery", "Priority delivery when every minute matters", "From UGX 8,000"),
-    DeliveryService("Medication delivery", "Reliable delivery of essential medicines", "From UGX 4,500")
+private data class Post(
+    val id: Int,
+    val author: String,
+    val handle: String,
+    val time: String,
+    val text: String,
+    val likes: Int,
+    val comments: List<Comment>,
+    var liked: Boolean = false,
+    var following: Boolean = false
 )
 
 class MainActivity : ComponentActivity() {
-
-    private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
-
-    private var pendingNotification: NotificationData? = null
-    private var notificationId = 1000
-
-    private data class NotificationData(
-        val title: String,
-        val message: String,
-        val orderId: String? = null
-    )
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        notificationPermissionLauncher =
-            registerForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                val pending = pendingNotification
-                pendingNotification = null
-
-                if (granted && pending != null) {
-                    postNotification(pending)
-                }
-            }
-
-        createNotificationChannels()
-
         setContent {
-            MaterialTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFFF7F8FA)
-                ) {
-                    DeliveryHomeScreen { service, destination, phone, onResult ->
-                        saveOrderToFirebase(service, destination, phone, onResult)
-                    }
-                }
-            }
+            SocialApp()
         }
     }
+}
 
-    // =========================================================
-    // FIREBASE ORDER SAVING
-    // =========================================================
+@Composable
+private fun SocialApp() {
+    var selectedTab by remember { mutableIntStateOf(0) }
 
-    private fun saveOrderToFirebase(
-        service: DeliveryService,
-        destination: String,
-        customerPhone: String,
-        onResult: (Result<String>) -> Unit
-    ) {
-
-        val cleanDestination = destination.trim()
-        val cleanPhone = normalizePhone(customerPhone)
-
-        if (cleanDestination.length < 3) {
-            onResult(
-                Result.failure(
-                    IllegalArgumentException("Enter a valid delivery location.")
-                )
-            )
-            return
-        }
-
-        if (!isValidUgandanPhone(cleanPhone)) {
-            onResult(
-                Result.failure(
-                    IllegalArgumentException("Enter a valid phone number.")
-                )
-            )
-            return
-        }
-
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            onResult(
-                Result.failure(
-                    IllegalStateException("Firebase is not configured.")
-                )
-            )
-            return
-        }
-
-        val auth = FirebaseAuth.getInstance()
-
-        fun submit(uid: String) {
-            val order = hashMapOf(
-                "customerId" to uid,
-                "service" to service.title,
-                "description" to service.description,
-                "price" to service.price,
-                "destination" to cleanDestination,
-                "customerPhone" to cleanPhone,
-                "status" to "pending",
-                "orderStatus" to "pending",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-                "lastUpdatedBy" to "customer",
-                "notificationSent" to false
-            )
-
-            FirebaseFirestore.getInstance()
-                .collection("orders")
-                .add(order)
-                .addOnSuccessListener { document ->
-                    onResult(Result.success(document.id))
-                }
-                .addOnFailureListener { exception ->
-                    onResult(
-                        Result.failure(
-                            Exception(readableFirebaseError(exception))
-                        )
-                    )
-                }
-        }
-
-        val currentUser = auth.currentUser
-
-        if (currentUser != null) {
-            submit(currentUser.uid)
-        } else {
-            auth.signInAnonymously()
-                .addOnSuccessListener { result ->
-                    val uid = result.user?.uid
-
-                    if (uid == null) {
-                        onResult(
-                            Result.failure(
-                                IllegalStateException("Authentication failed.")
-                            )
-                        )
-                    } else {
-                        submit(uid)
-                    }
-                }
-                .addOnFailureListener { exception ->
-                    onResult(Result.failure(exception))
-                }
-        }
-    }
-
-    // =========================================================
-    // PHONE NUMBER UTILITIES
-    // =========================================================
-
-    private fun normalizePhone(phone: String): String {
-        return phone.trim().replace(Regex("[^0-9+]"), "")
-    }
-
-    private fun isValidUgandanPhone(phone: String): Boolean {
-        val normalized = phone.replace("+", "")
-
-        return normalized.matches(
-            Regex("""^(256[0-9]{9}|0[0-9]{9})$""")
+    val posts = remember {
+        mutableStateListOf(
+            Post(1, "Maya Lin", "@mayalin", "12m", "A quiet morning, a strong coffee, and a new idea. What are you building today?", 184, listOf(Comment("Alex", "This sounds like a perfect start!"))),
+            Post(2, "Jordan Miles", "@jordanm", "38m", "Small steps become visible progress. Keep going.", 96, listOf(Comment("Sam", "Needed this today."), Comment("Maya", "Exactly!"))),
+            Post(3, "Nia Cole", "@niacole", "1h", "Made it outside for a sunset walk. Sometimes the best reset is already nearby.", 241, listOf(Comment("Leo", "Beautiful reminder")))
         )
     }
 
-    private fun toInternationalPhone(phone: String): String {
-        val digits = phone.replace(Regex("[^0-9]"), "")
-
-        return when {
-            digits.startsWith("256") -> digits
-            digits.startsWith("0") -> "256${digits.drop(1)}"
-            else -> digits
-        }
-    }
-
-    // =========================================================
-    // SMS HANDLING
-    // =========================================================
-
-    private fun openSmsComposer(
-        phone: String,
-        message: String,
-        onError: (String) -> Unit
-    ) {
-        val number = normalizePhone(phone)
-
-        if (number.isBlank()) {
-            onError("Phone number is missing.")
-            return
-        }
-
-        try {
-            val intent = Intent(Intent.ACTION_SENDTO).apply {
-                data = Uri.parse("smsto:${Uri.encode(number)}")
-                putExtra("sms_body", message)
+    MaterialTheme {
+        Scaffold(
+            containerColor = Color(0xFFF7F8FC),
+            topBar = {
+                if (selectedTab == 0) SocialTopBar()
+            },
+            bottomBar = { SocialBottomBar(selectedTab) { selectedTab = it } },
+            floatingActionButton = {
+                if (selectedTab == 0) {
+                    FloatingActionButton(
+                        onClick = {},
+                        containerColor = Color(0xFF635BFF),
+                        contentColor = Color.White,
+                        shape = CircleShape
+                    ) { Icon(Icons.Default.Add, contentDescription = "Create post") }
+                }
             }
-
-            if (intent.resolveActivity(packageManager) != null) {
-                startActivity(intent)
-            } else {
-                onError("No SMS application was found.")
+        ) { padding ->
+            Box(Modifier.padding(padding)) {
+                when (selectedTab) {
+                    0 -> FeedScreen(posts)
+                    1 -> SearchScreen()
+                    2 -> NotificationsScreen()
+                    3 -> ProfileScreen()
+                }
             }
-        } catch (e: Exception) {
-            onError("Unable to open SMS: ${e.localizedMessage}")
         }
-    }
-
-    private fun buildOrderSms(
-        orderId: String,
-        service: String,
-        destination: String,
-        price: String
-    ): String {
-        return """
-            ElijahDelivery
-            Order Reference: $orderId
-            Service: $service
-            Destination: $destination
-            Delivery Fee: $price
-            Status: Pending
-
-            Thank you for using ElijahDelivery.
-        """.trimIndent()
-    }
-
-    // =========================================================
-    // WHATSAPP
-    // =========================================================
-
-    private fun openWhatsApp(
-        phone: String,
-        message: String,
-        onError: (String) -> Unit
-    ) {
-        val internationalPhone = toInternationalPhone(phone)
-
-        if (internationalPhone.isBlank()) {
-            onError("Invalid WhatsApp number.")
-            return
-        }
-
-        try {
-            val uri = Uri.parse(
-                "https://wa.me/$internationalPhone?text=${Uri.encode(message)}"
-            )
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (e: Exception) {
-            onError("Could not open WhatsApp.")
-        }
-    }
-
-    // =========================================================
-    // NOTIFICATIONS
-    // =========================================================
-
-    private fun showSystemNotification(
-        message: String,
-        title: String = "ElijahDelivery",
-        orderId: String? = null
-    ) {
-        val data = NotificationData(
-            title = title,
-            message = message,
-            orderId = orderId
-        )
-
-        if (
-            Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingNotification = data
-            notificationPermissionLauncher.launch(
-                Manifest.permission.POST_NOTIFICATIONS
-            )
-            return
-        }
-
-        postNotification(data)
-    }
-
-    private fun postNotification(data: NotificationData) {
-        if (
-            Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val manager = NotificationManagerCompat.from(this)
-        if (!manager.areNotificationsEnabled()) return
-
-        val currentId = notificationId++
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags =
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("notification_order_id", data.orderId)
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            currentId,
-            openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(
-            this,
-            ORDER_CHANNEL_ID
-        )
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(data.title)
-            .setContentText(data.message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(data.message))
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setWhen(System.currentTimeMillis())
-            .setShowWhen(true)
-            .build()
-
-        manager.notify(currentId, notification)
-    }
-
-    // =========================================================
-    // NOTIFICATION CHANNELS
-    // =========================================================
-
-    private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val orderChannel = NotificationChannel(
-                ORDER_CHANNEL_ID,
-                "Order updates",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Order confirmations and delivery progress."
-                enableVibration(true)
-            }
-
-            val generalChannel = NotificationChannel(
-                GENERAL_CHANNEL_ID,
-                "General notifications",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "General ElijahDelivery notifications."
-            }
-
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(orderChannel)
-            manager.createNotificationChannel(generalChannel)
-        }
-    }
-
-    // =========================================================
-    // FIREBASE ERROR HANDLING
-    // =========================================================
-
-    private fun readableFirebaseError(error: Exception): String {
-        return when {
-            error.message?.contains("PERMISSION_DENIED", true) == true ->
-                "Firebase permission denied. Check Firestore security rules."
-
-            error.message?.contains("UNAVAILABLE", true) == true ->
-                "Firebase is temporarily unavailable. Try again."
-
-            error.message?.contains("network", true) == true ->
-                "Network error. Check your internet connection."
-
-            else -> error.localizedMessage ?: "Unknown Firebase error."
-        }
-    }
-
-    // =========================================================
-    // CONSTANTS
-    // =========================================================
-
-    companion object {
-        const val ORDER_CHANNEL_ID = "elijahdelivery_orders"
-        const val GENERAL_CHANNEL_ID = "elijahdelivery_general"
-        const val SUPPORT_PHONE = "0732884216"
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeliveryHomeScreen(
-    onPlaceOrder: (
-        DeliveryService,
-        String,
-        String,
-        (Result<String>) -> Unit
-    ) -> Unit
-) {
-    var destination by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
-    var selectedServiceTitle by rememberSaveable {
-        mutableStateOf(deliveryServices.first().title)
-    }
-    var statusMessage by rememberSaveable {
-        mutableStateOf("Choose a service and enter your delivery details.")
-    }
-    var isSubmitting by rememberSaveable { mutableStateOf(false) }
-
-    val selectedService = deliveryServices.first { it.title == selectedServiceTitle }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("ElijahDelivery", fontWeight = FontWeight.Bold)
-                        Text(
-                            "Fast, simple local delivery",
-                            fontSize = 12.sp,
-                            color = Color.Gray
-                        )
-                    }
-                },
-                navigationIcon = {
-                    Icon(
-                        Icons.Default.DeliveryDining,
-                        contentDescription = "Delivery",
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        tint = Color(0xFF176B4D)
-                    )
-                }
-            )
+private fun SocialTopBar() {
+    TopAppBar(
+        title = { Text("Social", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp) },
+        actions = {
+            IconButton(onClick = {}) { Icon(Icons.Default.Search, contentDescription = "Search") }
+            IconButton(onClick = {}) { Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications") }
         }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF176B4D)
-                    ),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun FeedScreen(posts: MutableList<Post>) {
+    var postText by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 88.dp)
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text(
-                            "What can we deliver?",
-                            color = Color.White,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Your neighbourhood, at your fingertips.",
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = destination,
-                            onValueChange = { destination = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Enter delivery location") },
-                            leadingIcon = {
-                                Icon(Icons.Default.LocationOn, contentDescription = null)
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Enter Ugandan phone number") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Phone
-                            ),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp)
-                        )
+                    Avatar("Y", Color(0xFF635BFF), 46.dp)
+                    Spacer(Modifier.width(10.dp))
+                    OutlinedTextField(
+                        value = postText,
+                        onValueChange = { postText = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Share something...") },
+                        shape = RoundedCornerShape(24.dp),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFFE8E9F0))
+                    )
+                    if (postText.isNotBlank()) {
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalIconButton(onClick = {
+                            posts.add(0, Post(posts.size + 1, "You", "@you", "now", postText, 0, emptyList()))
+                            postText = ""
+                        }) { Icon(Icons.Default.Send, contentDescription = "Post") }
                     }
                 }
             }
+        }
 
-            item {
-                Text(
-                    "Our services",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF17211C)
-                )
-            }
+        items(posts, key = { it.id }) { post ->
+            PostCard(post)
+        }
+    }
+}
 
-            items(deliveryServices) { service ->
-                val isSelected = service.title == selectedServiceTitle
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) Color(0xFFEAF2EE) else Color.White
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    Color(0xFFE6F3EC),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .padding(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.DeliveryDining,
-                                contentDescription = null,
-                                tint = Color(0xFF176B4D)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp)
-                        ) {
-                            Text(
-                                service.title,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                service.description,
-                                color = Color.Gray,
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                service.price,
-                                color = Color(0xFF176B4D),
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
-                        }
-                        Button(onClick = { selectedServiceTitle = service.title }) {
-                            Text(if (isSelected) "Selected" else "Select")
-                        }
-                    }
+@Composable
+private fun PostCard(post: Post) {
+    var liked by remember(post.id) { mutableStateOf(post.liked) }
+    var likeCount by remember(post.id) { mutableIntStateOf(post.likes) }
+    var following by remember(post.id) { mutableStateOf(post.following) }
+    var showComments by remember(post.id) { mutableStateOf(false) }
+    var commentText by remember(post.id) { mutableStateOf("") }
+    val comments = remember(post.id) { mutableStateListOf<Comment>().also { it.addAll(post.comments) } }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.TopVertically) {
+                Avatar(post.author.first().toString(), avatarColor(post.author), 44.dp)
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(post.author, fontWeight = FontWeight.Bold)
+                    Text("${post.handle} · ${post.time}", color = Color(0xFF8C8FA3), fontSize = 13.sp)
+                }
+                TextButton(onClick = { following = !following }) {
+                    Text(if (following) "Following" else "Follow", color = if (following) Color(0xFF8C8FA3) else Color(0xFF635BFF))
                 }
             }
 
-            item {
-                Button(
-                    onClick = {
-                        isSubmitting = true
-                        statusMessage = "Submitting your order..."
-                        onPlaceOrder(selectedService, destination, phone) { result ->
-                            isSubmitting = false
-                            result.fold(
-                                onSuccess = { orderId ->
-                                    statusMessage = "Order placed! Reference: $orderId"
-                                },
-                                onFailure = { error ->
-                                    statusMessage = error.message
-                                        ?: "Could not place your order. Please try again."
-                                }
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isSubmitting
-                ) {
-                    Text(if (isSubmitting) "Placing order..." else "Place order")
-                }
+            Spacer(Modifier.height(12.dp))
+            Text(post.text, fontSize = 15.sp, lineHeight = 21.sp)
+            Spacer(Modifier.height(14.dp))
 
-                Spacer(Modifier.height(4.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFFEAF2EE)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        statusMessage,
-                        modifier = Modifier.padding(16.dp),
-                        color = Color(0xFF176B4D),
-                        fontWeight = FontWeight.Medium
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    liked = !liked
+                    likeCount += if (liked) 1 else -1
+                    post.liked = liked
+                    post.likes = likeCount
+                }) {
+                    Icon(
+                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (liked) Color(0xFFE84A72) else Color(0xFF777B8E)
                     )
                 }
-                Spacer(Modifier.height(18.dp))
+                Text(likeCount.toString(), color = Color(0xFF777B8E), fontSize = 13.sp)
+                Spacer(Modifier.width(14.dp))
+                IconButton(onClick = { showComments = !showComments }) {
+                    Icon(Icons.Default.ModeComment, contentDescription = "Comments", tint = Color(0xFF777B8E))
+                }
+                Text(comments.size.toString(), color = Color(0xFF777B8E), fontSize = 13.sp)
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {}) { Icon(Icons.Default.Share, contentDescription = "Share", tint = Color(0xFF777B8E)) }
             }
+
+            if (showComments) {
+                HorizontalDivider(color = Color(0xFFF0F1F5))
+                comments.forEach { comment ->
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.TopVertically) {
+                        Avatar(comment.author.first().toString(), avatarColor(comment.author), 30.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(comment.author, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(comment.text, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = commentText,
+                        onValueChange = { commentText = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Write a comment", fontSize = 13.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = {
+                        if (commentText.isNotBlank()) {
+                            comments.add(Comment("You", commentText.trim()))
+                            commentText = ""
+                        }
+                    }) { Icon(Icons.Default.Send, contentDescription = "Send comment", tint = Color(0xFF635BFF)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Avatar(initial: String, color: Color, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(color),
+        contentAlignment = Alignment.Center
+    ) { Text(initial, color = Color.White, fontWeight = FontWeight.Bold) }
+}
+
+private fun avatarColor(name: String): Color = when (name.hashCode() and 3) {
+    0 -> Color(0xFF635BFF)
+    1 -> Color(0xFFEC6F66)
+    2 -> Color(0xFF35A6A0)
+    else -> Color(0xFF9B6DD6)
+}
+
+@Composable
+private fun SearchScreen() {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Discover", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search people and posts") }, leadingIcon = { Icon(Icons.Default.Search, null) },
+            shape = RoundedCornerShape(24.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Text("Popular now", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        listOf("#Creativity", "#DailyLife", "#Tech", "#Community").forEach { tag ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Text(tag, modifier = Modifier.padding(16.dp), fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsScreen() {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Notifications", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(16.dp))
+        listOf("Maya liked your post", "Jordan started following you", "Nia commented: Beautiful!", "Alex shared your post").forEach { item ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Notifications, tint = Color(0xFF635BFF), contentDescription = null)
+                    Spacer(Modifier.width(12.dp)); Text(item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScreen() {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(32.dp)); Avatar("Y", Color(0xFF635BFF), 88.dp)
+        Spacer(Modifier.height(12.dp)); Text("Your Name", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("@you", color = Color(0xFF8C8FA3)); Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            ProfileStat("128", "Posts"); ProfileStat("2.4k", "Followers"); ProfileStat("316", "Following")
+        }
+        Spacer(Modifier.height(20.dp)); Button(onClick = {}, shape = RoundedCornerShape(20.dp)) { Text("Edit profile") }
+    }
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(label, color = Color(0xFF8C8FA3), fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SocialBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    NavigationBar(containerColor = Color.White) {
+        val items = listOf(
+            Icons.Default.Home to "Home",
+            Icons.Default.Search to "Search",
+            Icons.Default.Notifications to "Alerts",
+            Icons.Default.Person to "Profile"
+        )
+        items.forEachIndexed { index, item ->
+            NavigationBarItem(
+                selected = selected == index,
+                onClick = { onSelect(index) },
+                icon = { Icon(item.first, contentDescription = item.second) },
+                label = { Text(item.second) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF635BFF), selectedTextColor = Color(0xFF635BFF), indicatorColor = Color(0xFFEAE9FF))
+            )
         }
     }
 }

@@ -1,17 +1,35 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /orders/{orderId} {
+    match /posts/{postId} {
+      allow read: if true;
       allow create: if request.auth != null
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.keys().hasOnly([
-          'customerId', 'service', 'description', 'price', 'destination',
-          'customerPhone', 'status', 'createdAt'
-        ])
-        && request.resource.data.status == 'demo_pending';
-      allow read: if request.auth != null
-        && resource.data.customerId == request.auth.uid;
-      allow update, delete: if false;
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'handle', 'text', 'likeCount', 'createdAt']);
+      allow update: if request.auth != null
+        && (resource.data.authorId == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount']));
+      allow delete: if request.auth != null && resource.data.authorId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.authorId == request.auth.uid;
+    }
+
+    match /follows/{followId} {
+      allow read: if true;
+      allow create, delete: if request.auth != null
+        && followId == request.auth.uid + '_' + request.resource.data.followingId;
+    }
+
+    match /profiles/{userId} {
+      allow read: if true;
+      allow create, update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if false;
     }
   }
 }
