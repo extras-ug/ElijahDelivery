@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
@@ -37,7 +40,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -143,7 +148,9 @@ class MainActivity : ComponentActivity() {
 private data class DeliveryService(
     val title: String,
     val description: String,
-    val price: String
+    val price: String,
+    val category: String,
+    val estimate: String
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,6 +159,10 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     var destination by rememberSaveable { mutableStateOf("") }
     var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to get started.") }
     var notificationMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var favoriteServices by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var selectedServiceTitle by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(notificationMessage) {
         if (notificationMessage != null) {
@@ -161,10 +172,16 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     }
 
     val services = listOf(
-        DeliveryService("Food delivery", "Meals from nearby restaurants", "From UGX 3,000"),
-        DeliveryService("Parcel delivery", "Send packages across town", "From UGX 5,000"),
-        DeliveryService("Shopping delivery", "Everyday items delivered to you", "From UGX 4,000")
+        DeliveryService("Food delivery", "Meals from nearby restaurants", "From UGX 3,000", "Food", "25–40 min"),
+        DeliveryService("Parcel delivery", "Send packages across town", "From UGX 5,000", "Parcels", "45–90 min"),
+        DeliveryService("Shopping delivery", "Everyday items delivered to you", "From UGX 4,000", "Shopping", "30–60 min")
     )
+    val categories = listOf("All", "Food", "Parcels", "Shopping")
+    val visibleServices = services.filter { service ->
+        (selectedCategory == "All" || service.category == selectedCategory) &&
+            (!favoritesOnly || service.title in favoriteServices)
+    }
+    val selectedService = services.firstOrNull { it.title == selectedServiceTitle }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -231,30 +248,71 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                                     selectedMessage = if (destination.isBlank()) {
                                         "Please enter a delivery location first."
                                     } else {
-                                        "Location saved: $destination"
+                                        "Delivery location saved: ${destination.trim()}. Choose a service below."
                                     }
                                     notificationMessage = selectedMessage
-                                    onSystemNotification(selectedMessage)
+                                    if (destination.isNotBlank()) onSystemNotification(selectedMessage)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.Search, contentDescription = null)
-                                Text("  Find delivery")
+                                Text("  Save delivery location")
                             }
                         }
                     }
                 }
 
                 item {
-                    Text(
-                        "Our services",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF17211C)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Our services",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF17211C)
+                        )
+                        FilterChip(
+                            selected = favoritesOnly,
+                            onClick = { favoritesOnly = !favoritesOnly },
+                            label = { Text("Favorites") },
+                            leadingIcon = {
+                                Icon(
+                                    if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(categories) { category ->
+                            FilterChip(
+                                selected = selectedCategory == category,
+                                onClick = { selectedCategory = category },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
                 }
 
-                items(services) { service ->
+                if (visibleServices.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Text(
+                                "No saved favorites in this category yet. Tap the heart on a service to save it.",
+                                modifier = Modifier.padding(18.dp),
+                                color = Color.Gray
+                            )
+                        }
+                    }
+                }
+
+                items(visibleServices, key = { it.title }) { service ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -262,7 +320,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -279,7 +337,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 14.dp)
+                                    .padding(start = 12.dp)
                             ) {
                                 Text(service.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 Text(service.description, color = Color.Gray, fontSize = 13.sp)
@@ -290,15 +348,65 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
                                 )
+                                Text("Estimated time: ${service.estimate}", color = Color.Gray, fontSize = 12.sp)
                             }
-                            Button(
-                                onClick = {
-                                    selectedMessage = "${service.title} selected."
-                                    notificationMessage = selectedMessage
-                                    onSystemNotification(selectedMessage)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(
+                                    onClick = {
+                                        favoriteServices = if (service.title in favoriteServices) {
+                                            favoriteServices - service.title
+                                        } else {
+                                            favoriteServices + service.title
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        if (service.title in favoriteServices) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = if (service.title in favoriteServices) "Remove ${service.title} from favorites" else "Add ${service.title} to favorites",
+                                        tint = if (service.title in favoriteServices) Color(0xFF176B4D) else Color.Gray
+                                    )
                                 }
-                            ) {
-                                Text("Select")
+                                Button(
+                                    onClick = {
+                                        selectedServiceTitle = service.title
+                                        selectedMessage = "${service.title} selected. Add a location to prepare your demo order."
+                                        notificationMessage = selectedMessage
+                                    }
+                                ) {
+                                    Text(if (selectedServiceTitle == service.title) "Selected" else "Choose")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (selectedService != null) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Your selection", fontWeight = FontWeight.Bold, color = Color(0xFF176B4D))
+                                Spacer(Modifier.height(4.dp))
+                                Text("${selectedService.title} · ${selectedService.estimate}")
+                                Text(selectedService.price, color = Color.Gray, fontSize = 13.sp)
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        selectedMessage = if (destination.isBlank()) {
+                                            "Add a delivery location before preparing your order."
+                                        } else {
+                                            "Demo order prepared: ${selectedService.title} to ${destination.trim()}. Connect a delivery backend to place real orders."
+                                        }
+                                        notificationMessage = selectedMessage
+                                        if (destination.isNotBlank()) onSystemNotification(selectedMessage)
+                                    }
+                                ) {
+                                    Text("Prepare demo order")
+                                }
                             }
                         }
                     }
@@ -306,7 +414,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
 
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2EE)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
