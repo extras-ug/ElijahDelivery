@@ -1,22 +1,24 @@
-# ElijahDelivery
+# ElijahDelivery Demo
 
-A starter Android delivery app built with Kotlin and Jetpack Compose.
+A Jetpack Compose Android delivery app that demonstrates the complete customer flow in a safe demo mode.
+
+## Features
+
+- Enter a delivery location
+- Choose food, parcel, or shopping delivery
+- Review a demo order summary
+- Place a local demo order
+- Receive an in-app confirmation and Android system notification
+- No real payment or backend is used
 
 ## Open in Android Studio
-1. Extract `ElijahDelivery.zip`.
-2. Open the extracted `ElijahDelivery` folder in Android Studio.
-3. Allow Gradle sync to complete.
-4. Run the `app` configuration on an emulator or Android device.
+
+1. Open the `ElijahDelivery` folder in Android Studio.
+2. Allow Gradle sync to complete.
+3. Run the `app` configuration on an emulator or Android device.
 
 ## Requirements
+
 - Android Studio with Android SDK 35 installed
 - JDK 17
 - Internet access for the first Gradle dependency download
-
-## Included
-- Kotlin Android application
-- Jetpack Compose UI
-- Basic delivery home screen with sample order cards
-
-This is a starter template. Connect a backend, authentication, maps, payment provider,
-and real order data before using it as a production delivery service.

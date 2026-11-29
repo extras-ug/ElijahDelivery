@@ -25,13 +25,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
@@ -40,9 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,18 +71,13 @@ class MainActivity : ComponentActivity() {
         ) { granted ->
             val message = pendingNotificationMessage
             pendingNotificationMessage = null
-            if (granted && message != null) {
-                postSystemNotification(message)
-            }
+            if (granted && message != null) postSystemNotification(message)
         }
         createNotificationChannel()
 
         setContent {
             MaterialTheme {
-                Surface(
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                    color = Color(0xFFF7F8FA)
-                ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF7F8FA)) {
                     DeliveryHomeScreen(onSystemNotification = ::showSystemNotification)
                 }
             }
@@ -100,9 +90,9 @@ class MainActivity : ComponentActivity() {
         ) {
             pendingNotificationMessage = message
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            return
+        } else {
+            postSystemNotification(message)
         }
-        postSystemNotification(message)
     }
 
     private fun postSystemNotification(message: String) {
@@ -115,7 +105,7 @@ class MainActivity : ComponentActivity() {
 
         val notification = builder
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("ElijahDelivery")
+            .setContentTitle("ElijahDelivery Demo")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setColor(android.graphics.Color.rgb(23, 107, 77))
@@ -130,11 +120,9 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "Delivery updates",
+                "Demo delivery updates",
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Updates when you search for or select a delivery service."
-            }
+            ).apply { description = "Updates for demo delivery orders." }
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
@@ -149,20 +137,17 @@ private data class DeliveryService(
     val title: String,
     val description: String,
     val price: String,
-    val category: String,
-    val estimate: String
+    val category: String
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     var destination by rememberSaveable { mutableStateOf("") }
-    var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to get started.") }
+    var selectedMessage by rememberSaveable { mutableStateOf("Choose a service to start a demo order.") }
     var notificationMessage by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    var favoriteServices by rememberSaveable { mutableStateOf(setOf<String>()) }
     var selectedServiceTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var demoOrderPlaced by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(notificationMessage) {
         if (notificationMessage != null) {
@@ -172,15 +157,10 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
     }
 
     val services = listOf(
-        DeliveryService("Food delivery", "Meals from nearby restaurants", "From UGX 3,000", "Food", "25–40 min"),
-        DeliveryService("Parcel delivery", "Send packages across town", "From UGX 5,000", "Parcels", "45–90 min"),
-        DeliveryService("Shopping delivery", "Everyday items delivered to you", "From UGX 4,000", "Shopping", "30–60 min")
+        DeliveryService("Food delivery", "Meals from nearby restaurants", "UGX 3,000", "Food"),
+        DeliveryService("Parcel delivery", "Send packages across town", "UGX 5,000", "Parcel"),
+        DeliveryService("Shopping delivery", "Everyday items delivered to you", "UGX 4,000", "Shopping")
     )
-    val categories = listOf("All", "Food", "Parcels", "Shopping")
-    val visibleServices = services.filter { service ->
-        (selectedCategory == "All" || service.category == selectedCategory) &&
-            (!favoritesOnly || service.title in favoriteServices)
-    }
     val selectedService = services.firstOrNull { it.title == selectedServiceTitle }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -189,8 +169,8 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("ElijahDelivery", fontWeight = FontWeight.Bold)
-                            Text("Fast, simple local delivery", fontSize = 12.sp, color = Color.Gray)
+                            Text("ElijahDelivery Demo", fontWeight = FontWeight.Bold)
+                            Text("Local delivery demonstration", fontSize = 12.sp, color = Color.Gray)
                         }
                     },
                     navigationIcon = {
@@ -219,26 +199,16 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(20.dp)) {
-                            Text(
-                                "What can we deliver?",
-                                color = Color.White,
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Text("What can we deliver?", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Your neighbourhood, at your fingertips.",
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
+                            Text("Try the complete demo order experience.", color = Color.White.copy(alpha = 0.88f))
                             Spacer(Modifier.height(16.dp))
                             OutlinedTextField(
                                 value = destination,
                                 onValueChange = { destination = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Enter delivery location") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.LocationOn, contentDescription = null)
-                                },
+                                placeholder = { Text("Enter demo delivery location") },
+                                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp)
                             )
@@ -246,135 +216,51 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                             Button(
                                 onClick = {
                                     selectedMessage = if (destination.isBlank()) {
-                                        "Please enter a delivery location first."
+                                        "Please enter a demo delivery location."
                                     } else {
-                                        "Delivery location saved: ${destination.trim()}. Choose a service below."
+                                        "Demo location saved: ${destination.trim()}"
                                     }
                                     notificationMessage = selectedMessage
-                                    if (destination.isNotBlank()) onSystemNotification(selectedMessage)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Default.Search, contentDescription = null)
-                                Text("  Save delivery location")
+                                Text("  Save demo location")
                             }
                         }
                     }
                 }
 
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Our services",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF17211C)
-                        )
-                        FilterChip(
-                            selected = favoritesOnly,
-                            onClick = { favoritesOnly = !favoritesOnly },
-                            label = { Text("Favorites") },
-                            leadingIcon = {
-                                Icon(
-                                    if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = null
-                                )
-                            }
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(categories) { category ->
-                            FilterChip(
-                                selected = selectedCategory == category,
-                                onClick = { selectedCategory = category },
-                                label = { Text(category) }
-                            )
-                        }
-                    }
+                    Text("Choose a delivery", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF17211C))
                 }
 
-                if (visibleServices.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)
-                        ) {
-                            Text(
-                                "No saved favorites in this category yet. Tap the heart on a service to save it.",
-                                modifier = Modifier.padding(18.dp),
-                                color = Color.Gray
-                            )
-                        }
-                    }
-                }
-
-                items(visibleServices, key = { it.title }) { service ->
+                items(services) { service ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                modifier = Modifier
-                                    .background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp))
-                                    .padding(12.dp)
+                                modifier = Modifier.background(Color(0xFFE6F3EC), RoundedCornerShape(14.dp)).padding(12.dp)
                             ) {
-                                Icon(
-                                    Icons.Default.LocalShipping,
-                                    contentDescription = null,
-                                    tint = Color(0xFF176B4D)
-                                )
+                                Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Color(0xFF176B4D))
                             }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 12.dp)
-                            ) {
+                            Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(service.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 Text(service.description, color = Color.Gray, fontSize = 13.sp)
                                 Spacer(Modifier.height(5.dp))
-                                Text(
-                                    service.price,
-                                    color = Color(0xFF176B4D),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
-                                )
-                                Text("Estimated time: ${service.estimate}", color = Color.Gray, fontSize = 12.sp)
+                                Text(service.price, color = Color(0xFF176B4D), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                IconButton(
-                                    onClick = {
-                                        favoriteServices = if (service.title in favoriteServices) {
-                                            favoriteServices - service.title
-                                        } else {
-                                            favoriteServices + service.title
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        if (service.title in favoriteServices) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = if (service.title in favoriteServices) "Remove ${service.title} from favorites" else "Add ${service.title} to favorites",
-                                        tint = if (service.title in favoriteServices) Color(0xFF176B4D) else Color.Gray
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        selectedServiceTitle = service.title
-                                        selectedMessage = "${service.title} selected. Add a location to prepare your demo order."
-                                        notificationMessage = selectedMessage
-                                    }
-                                ) {
-                                    Text(if (selectedServiceTitle == service.title) "Selected" else "Choose")
-                                }
+                            Button(onClick = {
+                                selectedServiceTitle = service.title
+                                demoOrderPlaced = false
+                                selectedMessage = "${service.title} selected."
+                                notificationMessage = selectedMessage
+                            }) {
+                                Text(if (selectedServiceTitle == service.title) "Selected" else "Choose")
                             }
                         }
                     }
@@ -388,24 +274,23 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(Modifier.padding(16.dp)) {
-                                Text("Your selection", fontWeight = FontWeight.Bold, color = Color(0xFF176B4D))
-                                Spacer(Modifier.height(4.dp))
-                                Text("${selectedService.title} · ${selectedService.estimate}")
-                                Text(selectedService.price, color = Color.Gray, fontSize = 13.sp)
+                                Text("Demo order summary", fontWeight = FontWeight.Bold, color = Color(0xFF176B4D))
+                                Spacer(Modifier.height(6.dp))
+                                Text(selectedService.title)
+                                Text("Delivery to: ${destination.ifBlank { "Location not entered" }}", color = Color.Gray, fontSize = 13.sp)
+                                Text(selectedService.price, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(10.dp))
                                 Button(
                                     modifier = Modifier.fillMaxWidth(),
+                                    enabled = destination.isNotBlank() && !demoOrderPlaced,
                                     onClick = {
-                                        selectedMessage = if (destination.isBlank()) {
-                                            "Add a delivery location before preparing your order."
-                                        } else {
-                                            "Demo order prepared: ${selectedService.title} to ${destination.trim()}. Connect a delivery backend to place real orders."
-                                        }
+                                        demoOrderPlaced = true
+                                        selectedMessage = "Demo order placed! ${selectedService.title} to ${destination.trim()}."
                                         notificationMessage = selectedMessage
-                                        if (destination.isNotBlank()) onSystemNotification(selectedMessage)
+                                        onSystemNotification(selectedMessage)
                                     }
                                 ) {
-                                    Text("Prepare demo order")
+                                    Text(if (demoOrderPlaced) "Demo order placed" else "Place demo order")
                                 }
                             }
                         }
@@ -418,12 +303,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            selectedMessage,
-                            modifier = Modifier.padding(16.dp),
-                            color = Color(0xFF176B4D),
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text(selectedMessage, modifier = Modifier.padding(16.dp), color = Color(0xFF176B4D), fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(18.dp))
                 }
@@ -432,9 +312,7 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
 
         AnimatedVisibility(
             visible = notificationMessage != null,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 76.dp, start = 16.dp, end = 16.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 76.dp, start = 16.dp, end = 16.dp),
             enter = fadeIn(),
             exit = fadeOut()
         ) {
@@ -444,23 +322,12 @@ private fun DeliveryHomeScreen(onSystemNotification: (String) -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0xFF176B4D), CircleShape)
-                            .padding(9.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Notifications,
-                            contentDescription = "Notification",
-                            tint = Color.White
-                        )
+                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.background(Color(0xFF176B4D), CircleShape).padding(9.dp)) {
+                        Icon(Icons.Default.Notifications, contentDescription = "Notification", tint = Color.White)
                     }
                     Column(modifier = Modifier.padding(start = 12.dp)) {
-                        Text("ElijahDelivery", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("ElijahDelivery Demo", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(notificationMessage.orEmpty(), color = Color.DarkGray, fontSize = 13.sp)
                     }
                 }
