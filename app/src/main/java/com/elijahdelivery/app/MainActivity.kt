@@ -1,4 +1,4 @@
-package com.elijahdelivery.app
+package com.elijah.app
 
 import android.Manifest
 import android.content.pm.PackageManager
