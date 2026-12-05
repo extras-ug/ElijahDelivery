@@ -4,11 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,68 +21,167 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private data class Comment(val author: String, val text: String)
+private val AppGreen = Color(0xFF075E54)
+private val ChatGreen = Color(0xFFDCF8C6)
+private val PageBackground = Color(0xFFF7F8F6)
+private val MutedText = Color(0xFF667781)
 
-private data class Post(
-    val id: Int,
-    val author: String,
-    val handle: String,
-    val time: String,
+private data class ChatMessage(
+    val id: Long,
     val text: String,
-    var likes: Int,
-    val comments: List<Comment>,
-    var liked: Boolean = false,
-    var following: Boolean = false
+    val time: String,
+    val isMine: Boolean,
+    val status: String = "sent"
+)
+
+private data class Contact(
+    val id: Int,
+    val name: String,
+    val initials: String,
+    val lastMessage: String,
+    val lastTime: String,
+    val unread: Int = 0,
+    val online: Boolean = false,
+    val color: Color,
+    val messages: List<ChatMessage>
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            SocialApp()
-        }
+        setContent { MessagingApp() }
     }
 }
 
 @Composable
-private fun SocialApp() {
+private fun MessagingApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedContactId by remember { mutableIntStateOf(-1) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val posts = remember {
+    val contacts = remember {
         mutableStateListOf(
-            Post(1, "Maya Lin", "@mayalin", "12m", "A quiet morning, a strong coffee, and a new idea. What are you building today?", 184, listOf(Comment("Alex", "This sounds like a perfect start!"), Comment("Jordan", "Love this mindset."))),
-            Post(2, "Jordan Miles", "@jordanm", "38m", "Small steps become visible progress. Keep going.", 96, listOf(Comment("Sam", "Needed this today."), Comment("Maya", "Exactly!"))),
-            Post(3, "Nia Cole", "@niacole", "1h", "Made it outside for a sunset walk. Sometimes the best reset is already nearby.", 241, listOf(Comment("Leo", "Beautiful reminder")))
+            Contact(
+                1, "Maya Lin", "ML", "Are we still meeting today?", "12:42",
+                unread = 2, online = true, color = Color(0xFFB56B80),
+                messages = listOf(
+                    ChatMessage(1, "Hey! How is your day going?", "12:30", false, "read"),
+                    ChatMessage(2, "It's going well. How about yours?", "12:32", true, "read"),
+                    ChatMessage(3, "Pretty good! Are we still meeting today?", "12:42", false)
+                )
+            ),
+            Contact(
+                2, "Jordan Miles", "JM", "That sounds great 👍", "11:18",
+                online = true, color = Color(0xFF6688B8),
+                messages = listOf(
+                    ChatMessage(4, "I have finished the design.", "11:10", true, "read"),
+                    ChatMessage(5, "That sounds great 👍", "11:18", false)
+                )
+            ),
+            Contact(
+                3, "Nia Cole", "NC", "Sent you the photos", "Yesterday",
+                color = Color(0xFFB18A52),
+                messages = listOf(
+                    ChatMessage(6, "I will send the photos shortly.", "Yesterday", false),
+                    ChatMessage(7, "Thank you!", "Yesterday", true, "read")
+                )
+            ),
+            Contact(
+                4, "Alex Morgan", "AM", "Call me when free", "Yesterday",
+                unread = 1, color = Color(0xFF7B78B5),
+                messages = listOf(
+                    ChatMessage(8, "Call me when free", "Yesterday", false)
+                )
+            ),
+            Contact(
+                5, "Sam Taylor", "ST", "See you soon!", "Monday",
+                color = Color(0xFF4D9B8C),
+                messages = listOf(
+                    ChatMessage(9, "See you soon!", "Monday", false)
+                )
+            )
         )
     }
 
-    MaterialTheme {
-        Scaffold(
-            containerColor = Color(0xFFF7F8FC),
-            topBar = {
-                if (selectedTab == 0) SocialTopBar()
-            },
-            bottomBar = { SocialBottomBar(selectedTab) { selectedTab = it } },
-            floatingActionButton = {
-                if (selectedTab == 0) {
-                    FloatingActionButton(
-                        onClick = {},
-                        containerColor = Color(0xFF635BFF),
-                        contentColor = Color.White,
-                        shape = CircleShape
-                    ) { Icon(Icons.Default.Add, contentDescription = "Create post") }
+    val selectedContact = contacts.find { it.id == selectedContactId }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = AppGreen,
+            secondary = Color(0xFF25D366),
+            background = PageBackground,
+            surface = Color.White
+        )
+    ) {
+        if (selectedContact != null) {
+            ChatScreen(
+                contact = selectedContact,
+                onBack = { selectedContactId = -1 },
+                onSend = { message ->
+                    val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    val updatedMessages = selectedContact.messages + ChatMessage(
+                        System.currentTimeMillis(), message, now, true, "sent"
+                    )
+                    val index = contacts.indexOfFirst { it.id == selectedContact.id }
+                    if (index >= 0) {
+                        contacts[index] = selectedContact.copy(
+                            lastMessage = message,
+                            lastTime = now,
+                            unread = 0,
+                            messages = updatedMessages
+                        )
+                    }
                 }
-            }
-        ) { padding ->
-            Box(Modifier.padding(padding)) {
+            )
+        } else {
+            Scaffold(
+                containerColor = PageBackground,
+                topBar = {
+                    MessagingTopBar(
+                        title = when (selectedTab) {
+                            0 -> "WhatsApp"
+                            1 -> "Updates"
+                            else -> "Calls"
+                        },
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it }
+                    )
+                },
+                bottomBar = {
+                    MessagingBottomBar(selectedTab) { selectedTab = it }
+                },
+                floatingActionButton = {
+                    if (selectedTab == 0) {
+                        FloatingActionButton(
+                            onClick = { searchQuery = "" },
+                            containerColor = Color(0xFF25D366),
+                            contentColor = Color.White
+                        ) {
+                            Icon(Icons.Default.Chat, contentDescription = "New chat")
+                        }
+                    }
+                }
+            ) { padding ->
                 when (selectedTab) {
-                    0 -> FeedScreen(posts)
-                    1 -> SearchScreen()
-                    2 -> NotificationsScreen()
-                    3 -> ProfileScreen()
+                    0 -> ChatListScreen(
+                        modifier = Modifier.padding(padding),
+                        contacts = contacts,
+                        searchQuery = searchQuery,
+                        onOpenChat = { id ->
+                            selectedContactId = id
+                            val index = contacts.indexOfFirst { it.id == id }
+                            if (index >= 0) contacts[index] = contacts[index].copy(unread = 0)
+                        }
+                    )
+                    1 -> UpdatesScreen(Modifier.padding(padding))
+                    else -> CallsScreen(Modifier.padding(padding))
                 }
             }
         }
@@ -88,144 +190,310 @@ private fun SocialApp() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SocialTopBar() {
-    TopAppBar(
-        title = { Text("Social", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp) },
-        actions = {
-            IconButton(onClick = {}) { Icon(Icons.Default.Search, contentDescription = "Search") }
-            IconButton(onClick = {}) { Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications") }
+private fun MessagingTopBar(
+    title: String,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit
+) {
+    Column(Modifier.background(Color.White)) {
+        TopAppBar(
+            title = {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AppGreen)
+            },
+            actions = {
+                IconButton(onClick = {}) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Camera")
+                }
+                IconButton(onClick = {}) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+        )
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+            placeholder = { Text("Search chats") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent,
+                unfocusedContainerColor = PageBackground,
+                focusedContainerColor = PageBackground
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ChatListScreen(
+    modifier: Modifier = Modifier,
+    contacts: List<Contact>,
+    searchQuery: String,
+    onOpenChat: (Int) -> Unit
+) {
+    val filtered = contacts.filter {
+        it.name.contains(searchQuery, ignoreCase = true) ||
+            it.lastMessage.contains(searchQuery, ignoreCase = true)
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("CHATS", color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text("Messages are private", color = MutedText, fontSize = 11.sp)
         }
+
+        LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
+            items(filtered, key = { it.id }) { contact ->
+                ChatRow(contact = contact, onClick = { onOpenChat(contact.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatRow(contact: Contact, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(Color.White)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            Avatar(contact.initials, contact.color, 54.dp)
+            if (contact.online) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF25D366))
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(contact.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Spacer(Modifier.weight(1f))
+                Text(contact.lastTime, color = if (contact.unread > 0) AppGreen else MutedText, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    contact.lastMessage,
+                    color = MutedText,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (contact.unread > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.size(21.dp).clip(CircleShape).background(Color(0xFF25D366)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(contact.unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 83.dp),
+        color = Color(0xFFF0F1F0),
+        thickness = 0.7.dp
     )
 }
 
 @Composable
-private fun FeedScreen(posts: MutableList<Post>) {
-    var postText by remember { mutableStateOf("") }
+private fun ChatScreen(
+    contact: Contact,
+    onBack: () -> Unit,
+    onSend: (String) -> Unit
+) {
+    var messageText by remember(contact.id) { mutableStateOf("") }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 88.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                shape = RoundedCornerShape(18.dp)
+    LaunchedEffect(contact.messages.size) {
+        if (contact.messages.isNotEmpty()) {
+            listState.animateScrollToItem(contact.messages.size - 1)
+        }
+    }
+
+    Scaffold(
+        containerColor = Color(0xFFECE5DD),
+        topBar = {
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                }
+                Avatar(contact.initials, contact.color, 40.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(contact.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (contact.online) "online" else "tap here for contact info", color = MutedText, fontSize = 11.sp)
+                }
+                IconButton(onClick = {}) { Icon(Icons.Default.Videocam, contentDescription = "Video call") }
+                IconButton(onClick = {}) { Icon(Icons.Default.Call, contentDescription = "Voice call") }
+                IconButton(onClick = {}) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+            }
+        },
+        bottomBar = {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(horizontal = 7.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Box {
+                    IconButton(onClick = { showAttachmentMenu = true }) {
+                        Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = MutedText)
+                    }
+                    DropdownMenu(
+                        expanded = showAttachmentMenu,
+                        onDismissRequest = { showAttachmentMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Document") },
+                            leadingIcon = { Icon(Icons.Default.Description, null) },
+                            onClick = { showAttachmentMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Gallery") },
+                            leadingIcon = { Icon(Icons.Default.Image, null) },
+                            onClick = { showAttachmentMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Location") },
+                            leadingIcon = { Icon(Icons.Default.LocationOn, null) },
+                            onClick = { showAttachmentMenu = false }
+                        )
+                    }
+                }
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 13.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar("Y", Color(0xFF635BFF), 46.dp)
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedTextField(
-                        value = postText,
-                        onValueChange = { postText = it },
+                    Icon(Icons.Default.EmojiEmotions, contentDescription = "Emoji", tint = MutedText)
+                    Spacer(Modifier.width(9.dp))
+                    BasicTextField(
+                        value = messageText,
+                        onValueChange = { messageText = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Share something...") },
-                        shape = RoundedCornerShape(24.dp),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xFFE8E9F0))
+                        textStyle = LocalTextStyle.current.copy(fontSize = 15.sp, color = Color(0xFF202C33)),
+                        decorationBox = { inner ->
+                            Box {
+                                if (messageText.isEmpty()) {
+                                    Text("Message", color = MutedText, fontSize = 15.sp)
+                                }
+                                inner()
+                            }
+                        }
                     )
-                    if (postText.isNotBlank()) {
-                        Spacer(Modifier.width(8.dp))
-                        FilledTonalIconButton(onClick = {
-                            posts.add(0, Post(posts.size + 1, "You", "@you", "now", postText, 0, emptyList()))
-                            postText = ""
-                        }) { Icon(Icons.Default.Send, contentDescription = "Post") }
-                    }
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = MutedText)
                 }
-            }
-        }
-
-        items(posts, key = { it.id }) { post ->
-            PostCard(post)
-        }
-    }
-}
-
-@Composable
-private fun PostCard(post: Post) {
-    var liked by remember(post.id) { mutableStateOf(post.liked) }
-    var likeCount by remember(post.id) { mutableIntStateOf(post.likes) }
-    var following by remember(post.id) { mutableStateOf(post.following) }
-    var showComments by remember(post.id) { mutableStateOf(false) }
-    var commentText by remember(post.id) { mutableStateOf("") }
-    val comments = remember(post.id) { mutableStateListOf<Comment>().also { it.addAll(post.comments) } }
-
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Avatar(post.author.first().toString(), avatarColor(post.author), 44.dp)
-                Spacer(Modifier.width(11.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(post.author, fontWeight = FontWeight.Bold)
-                    Text("${post.handle} · ${post.time}", color = Color(0xFF8C8FA3), fontSize = 13.sp)
-                }
-                TextButton(onClick = { following = !following }) {
-                    Text(if (following) "Following" else "Follow", color = if (following) Color(0xFF8C8FA3) else Color(0xFF635BFF))
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Text(post.text, fontSize = 15.sp, lineHeight = 21.sp)
-            Spacer(Modifier.height(14.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
-                    liked = !liked
-                    likeCount += if (liked) 1 else -1
-                    post.liked = liked
-                    post.likes = likeCount
-                }) {
+                Spacer(Modifier.width(6.dp))
+                FloatingActionButton(
+                    onClick = {
+                        val clean = messageText.trim()
+                        if (clean.isNotEmpty()) {
+                            onSend(clean)
+                            messageText = ""
+                        }
+                    },
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    containerColor = AppGreen,
+                    contentColor = Color.White
+                ) {
                     Icon(
-                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (liked) Color(0xFFE84A72) else Color(0xFF777B8E)
+                        if (messageText.isBlank()) Icons.Default.Mic else Icons.Default.Send,
+                        contentDescription = if (messageText.isBlank()) "Voice message" else "Send message"
                     )
                 }
-                Text(likeCount.toString(), color = Color(0xFF777B8E), fontSize = 13.sp)
-                Spacer(Modifier.width(14.dp))
-                IconButton(onClick = { showComments = !showComments }) {
-                    Icon(Icons.Default.ModeComment, contentDescription = "Comments", tint = Color(0xFF777B8E))
-                }
-                Text(comments.size.toString(), color = Color(0xFF777B8E), fontSize = 13.sp)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = {}) { Icon(Icons.Default.Share, contentDescription = "Share", tint = Color(0xFF777B8E)) }
             }
-
-            if (showComments) {
-                HorizontalDivider(color = Color(0xFFF0F1F5))
-                comments.forEach { comment ->
-                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
-                        Avatar(comment.author.first().toString(), avatarColor(comment.author), 30.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(comment.author, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(comment.text, fontSize = 13.sp)
-                        }
-                    }
-                }
-                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = commentText,
-                        onValueChange = { commentText = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Write a comment", fontSize = 13.sp) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(20.dp)
+        }
+    ) { padding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Messages are shown in this conversation",
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFFFF4D6)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = Color(0xFF7A6A43),
+                        fontSize = 10.sp
                     )
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(onClick = {
-                        if (commentText.isNotBlank()) {
-                            comments.add(Comment("You", commentText.trim()))
-                            commentText = ""
-                        }
-                    }) { Icon(Icons.Default.Send, contentDescription = "Send comment", tint = Color(0xFF635BFF)) }
+                }
+            }
+            items(contact.messages, key = { it.id }) { message ->
+                MessageBubble(message)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.isMine) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            Modifier.widthIn(max = 300.dp)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 12.dp,
+                        topEnd = 12.dp,
+                        bottomStart = if (message.isMine) 12.dp else 3.dp,
+                        bottomEnd = if (message.isMine) 3.dp else 12.dp
+                    )
+                )
+                .background(if (message.isMine) ChatGreen else Color.White)
+                .padding(start = 11.dp, end = 9.dp, top = 8.dp, bottom = 6.dp)
+        ) {
+            Text(message.text, color = Color(0xFF202C33), fontSize = 14.sp, lineHeight = 20.sp)
+            Spacer(Modifier.height(3.dp))
+            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                Text(message.time, color = MutedText, fontSize = 10.sp)
+                if (message.isMine) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Default.DoneAll,
+                        contentDescription = message.status,
+                        tint = if (message.status == "read") Color(0xFF34B7F1) else MutedText,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }
@@ -233,94 +501,86 @@ private fun PostCard(post: Post) {
 }
 
 @Composable
-private fun Avatar(initial: String, color: Color, size: androidx.compose.ui.unit.Dp) {
-    Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(color),
-        contentAlignment = Alignment.Center
-    ) { Text(initial, color = Color.White, fontWeight = FontWeight.Bold) }
-}
-
-private fun avatarColor(name: String): Color = when (name.hashCode() and 3) {
-    0 -> Color(0xFF635BFF)
-    1 -> Color(0xFFEC6F66)
-    2 -> Color(0xFF35A6A0)
-    else -> Color(0xFF9B6DD6)
-}
-
-@Composable
-private fun SearchScreen() {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Discover", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+private fun UpdatesScreen(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().background(PageBackground).padding(16.dp)) {
+        Text("Status", fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search people and posts") }, leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(24.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar("Y", AppGreen, 54.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("My status", fontWeight = FontWeight.SemiBold)
+                Text("Tap to add a status update", color = MutedText, fontSize = 12.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = {}) {
+                Icon(Icons.Default.AddCircle, contentDescription = "Add status", tint = AppGreen)
+            }
+        }
         Spacer(Modifier.height(24.dp))
-        Text("Popular now", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        listOf("#Creativity", "#DailyLife", "#Tech", "#Community").forEach { tag ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Text(tag, modifier = Modifier.padding(16.dp), fontWeight = FontWeight.SemiBold)
+        Text("Recent updates", color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("Status updates from your contacts will appear here.", color = MutedText, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun CallsScreen(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().background(PageBackground).padding(16.dp)) {
+        Text("Calls", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFE1F2E8)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Link, contentDescription = null, tint = AppGreen)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Create call link", fontWeight = FontWeight.SemiBold)
+                Text("Share a link for your WhatsApp call", color = MutedText, fontSize = 12.sp)
             }
         }
+        Spacer(Modifier.height(24.dp))
+        Text("Recent", color = AppGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("Your recent calls will appear here.", color = MutedText, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun NotificationsScreen() {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("Notifications", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(16.dp))
-        listOf("Maya liked your post", "Jordan started following you", "Nia commented: Beautiful!", "Alex shared your post").forEach { item ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Notifications, tint = Color(0xFF635BFF), contentDescription = null)
-                    Spacer(Modifier.width(12.dp)); Text(item)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileScreen() {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(32.dp)); Avatar("Y", Color(0xFF635BFF), 88.dp)
-        Spacer(Modifier.height(12.dp)); Text("Your Name", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("@you", color = Color(0xFF8C8FA3)); Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ProfileStat("128", "Posts"); ProfileStat("2.4k", "Followers"); ProfileStat("316", "Following")
-        }
-        Spacer(Modifier.height(20.dp)); Button(onClick = {}, shape = RoundedCornerShape(20.dp)) { Text("Edit profile") }
-    }
-}
-
-@Composable
-private fun ProfileStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text(label, color = Color(0xFF8C8FA3), fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun SocialBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+private fun MessagingBottomBar(selected: Int, onSelect: (Int) -> Unit) {
     NavigationBar(containerColor = Color.White) {
-        val items = listOf(
-            Icons.Default.Home to "Home",
-            Icons.Default.Search to "Search",
-            Icons.Default.Notifications to "Alerts",
-            Icons.Default.Person to "Profile"
+        val tabs = listOf(
+            Triple(Icons.Default.Chat, "Chats", 0),
+            Triple(Icons.Default.Circle, "Updates", 1),
+            Triple(Icons.Default.Call, "Calls", 2)
         )
-        items.forEachIndexed { index, item ->
+        tabs.forEach { (icon, label, index) ->
             NavigationBarItem(
                 selected = selected == index,
                 onClick = { onSelect(index) },
-                icon = { Icon(item.first, contentDescription = item.second) },
-                label = { Text(item.second) },
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF635BFF), selectedTextColor = Color(0xFF635BFF), indicatorColor = Color(0xFFEAE9FF))
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = AppGreen,
+                    selectedTextColor = AppGreen,
+                    indicatorColor = Color(0xFFE2F2E9),
+                    unselectedIconColor = MutedText,
+                    unselectedTextColor = MutedText
+                )
             )
         }
+    }
+}
+
+@Composable
+private fun Avatar(initials: String, color: Color, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier.size(size).clip(CircleShape).background(color),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
