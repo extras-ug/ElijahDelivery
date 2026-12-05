@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "121429673874",
+    "project_id": "extras-uga",
+    "storage_bucket": "extras-uga.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:121429673874:android:f7166d4b8a32d95ba7a34b",
+        "android_client_info": {
+          "package_name": "com.elijah.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgYjEW4RJIAk1Aq7gdKhwFG9gAQnbiMbc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
