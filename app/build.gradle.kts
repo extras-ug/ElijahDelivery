@@ -11,11 +11,11 @@ if (file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.elijahdelivery.app"
+    namespace = "com.elijah.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.elijahdelivery.app"
+        applicationId = "com.elijah.app"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
